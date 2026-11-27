@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}登录{% endblock %}
+
+{% block content %}
+<div class="login-shell">
+  <div class="login-card shadow-lg">
+    <div class="login-left">
+      <span class="eyebrow">SEEKDB · RAG READY</span>
+      <h1>把课程资料<br>变成会回答的知识库</h1>
+      <p class="login-sub">课程、选课、教学资料与 RAG 问答一体化的教学平台。</p>
+      <ul class="feature-list">
+        <li><i class="bi bi-check2-circle"></i>教师管理课程与公共资料</li>
+        <li><i class="bi bi-check2-circle"></i>学生选课、上传自己的私人笔记</li>
+        <li><i class="bi bi-check2-circle"></i>只检索“你有权看”的资料再生成回答</li>
+      </ul>
+      <div class="login-stat">
+        <div><strong>7</strong><span>张业务表</span></div>
+        <div><strong>2</strong><span>类角色</span></div>
+        <div><strong>RAG</strong><span>智能增强</span></div>
+      </div>
+    </div>
+
+    <div class="login-right">
+      <h2>登录</h2>
+      <p class="text-muted mb-4">使用课程平台账号进入系统</p>
+
+      <form method="post">
+        <label class="form-label">用户名</label>
+        <div class="input-group mb-3">
+          <span class="input-group-text"><i class="bi bi-person"></i></span>
+          <input class="form-control" name="username" value="{{ username }}" placeholder="例如 t_wang" required autofocus>
+        </div>
+
+        <label class="form-label">密码</label>
+        <div class="input-group mb-4">
+          <span class="input-group-text"><i class="bi bi-lock"></i></span>
+          <input class="form-control" type="password" name="password" id="password" placeholder="演示密码：123456" required>
+          <button class="btn btn-outline-secondary" type="button" id="togglePwd" aria-label="显示密码">
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+
+        <button class="btn btn-primary btn-lg w-100">进入系统</button>
+      </form>
+
+      <div class="demo-box">
+        <div class="demo-title">演示账号（点击自动填入）</div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-outline-primary demo-fill" data-u="t_wang" data-p="123456">教师 · 王建国</button>
+          <button class="btn btn-sm btn-outline-primary demo-fill" data-u="s_zhang" data-p="123456">学生 · 张一鸣</button>
+          <button class="btn btn-sm btn-outline-secondary demo-fill" data-u="s_liu" data-p="123456">学生 · 刘思远</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll(".demo-fill").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelector('input[name="username"]').value = btn.dataset.u;
+      document.getElementById("password").value = btn.dataset.p;
+    });
+  });
+
+  document.getElementById("togglePwd").addEventListener("click", function () {
+    var input = document.getElementById("password");
+    input.type = input.type === "password" ? "text" : "password";
+  });
+</script>
+{% endblock %}

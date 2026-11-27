@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block title %}{{ course.name }}{% endblock %}
+
+{% block content %}
+{% set pct = ((course.enrolled_count * 100 / course.capacity) | round(0) | int) %}
+{% set bar_class = 'bg-danger' if pct >= 100 else ('bg-warning' if pct >= 80 else 'bg-success') %}
+
+<div class="mb-3">
+  <a class="back-link" href="{{ url_for('courses') }}">
+    <i class="bi bi-arrow-left"></i> 返回课程中心
+  </a>
+</div>
+
+<div class="card detail-hero">
+  <div class="card-body p-4 p-lg-5">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-4">
+      <div class="flex-grow-1">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <span class="course-code">{{ course.code }}</span>
+          {% if course.status == 'open' %}
+            <span class="badge bg-success-subtle text-success">开放选课</span>
+          {% else %}
+            <span class="badge bg-secondary-subtle text-secondary">已关闭</span>
+          {% endif %}
+          {% if session.role == 'student' and my_enrollment and my_enrollment.status == 'enrolled' %}
+            <span class="badge bg-primary-subtle text-primary">已选</span>
+          {% endif %}
+        </div>
+
+        <h1 class="detail-title">{{ course.name }}</h1>
+        <p class="detail-desc">{{ course.description or '暂无课程简介' }}</p>
+
+        <div class="meta-row">
+          <span><i class="bi bi-person-video3"></i>{{ teachers | map(attribute='display_name') | join('、') or '未安排教师' }}</span>
+          <span><i class="bi bi-mortarboard"></i>{{ course.credit }} 学分</span>
+          <span><i class="bi bi-people"></i>{{ actual_count }} / {{ course.capacity }} 人</span>
+        </div>
+      </div>
+
+      <div class="detail-action">
+        {% if session.role == 'student' %}
+          {% if my_enrollment and my_enrollment.status == 'enrolled' %}
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
+              <a class="btn btn-primary btn-lg" href="{{ url_for('course_qa', course_id=course.id) }}">
+                <i class="bi bi-chat-dots me-1"></i>课程问答
+              </a>
+              <form method="post" action="{{ url_for('drop', course_id=course.id) }}">
+                <button class="btn btn-outline-danger btn-lg">
+                  <i class="bi bi-x-circle me-1"></i>退课
+                </button>
+              </form>
+            </div>
+          {% elif course.enrolled_count >= course.capacity %}
+            <button class="btn btn-secondary btn-lg" disabled>容量已满</button>
+          {% elif course.status != 'open' %}
+            <button class="btn btn-secondary btn-lg" disabled>未开放选课</button>
+          {% else %}
+            <form method="post" action="{{ url_for('enroll', course_id=course.id) }}">
+              <button class="btn btn-primary btn-lg">
+                <i class="bi bi-plus-circle me-1"></i>选这门课
+              </button>
+            </form>
+          {% endif %}
+        {% elif manages %}
+          <span class="teacher-flag"><i class="bi bi-shield-check"></i>你是授课教师</span>
+        {% else %}
+          <span class="teacher-flag muted"><i class="bi bi-eye"></i>仅可查看公开信息</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card capacity-panel mt-3">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <span class="fw-semibold"><i class="bi bi-speedometer2 me-1"></i>课程容量</span>
+      <span class="text-muted small">
+        课程表计数 {{ course.enrolled_count }} 人 / 容量 {{ course.capacity }} 人（{{ pct }}%）
+      </span>
+    </div>
+    <div class="progress" style="height: 10px;">
+      <div class="progress-bar {{ bar_class }}" style="width: {{ pct if pct <= 100 else 100 }}%"></div>
+    </div>
+
+    {% if course.enrolled_count != actual_count %}
+      <div class="alert alert-warning mt-3 mb-0 py-2 small">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        一致性检查未通过：课程表 `enrolled_count` = {{ course.enrolled_count }}，
+        但实际有效选课记录 = {{ actual_count }}。
+      </div>
+    {% else %}
+      <div class="consistency-ok mt-2">
+        <i class="bi bi-check2-circle"></i> 计数与实际选课记录一致
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-5">
+    {% if session.role == 'student' %}
+      <div class="card h-100">
+        <div class="card-header bg-white">
+          <i class="bi bi-person-badge me-1"></i>我的选课状态
+        </div>
+        <div class="card-body">
+          {% if my_enrollment and my_enrollment.status == 'enrolled' %}
+            <div class="status-big success"><i class="bi bi-check-circle-fill"></i> 已选</div>
+            <div class="kv"><span>选课时间</span><strong>{{ my_enrollment.enrolled_at }}</strong></div>
+            <p class="text-muted small mt-3 mb-0">你可以在课程资料区查看教师上传的公共资料，并上传自己的私人笔记。</p>
+          {% elif my_enrollment and my_enrollment.status == 'dropped' %}
+            <div class="status-big muted"><i class="bi bi-dash-circle-fill"></i> 已退课</div>
+            <div class="kv"><span>退课时间</span><strong>{{ my_enrollment.dropped_at }}</strong></div>
+            <p class="text-muted small mt-3 mb-0">退课记录会保留在数据库中，重新选课会复用同一条记录。</p>
+          {% else %}
+            <div class="status-big muted"><i class="bi bi-circle"></i> 尚未选课</div>
+            <p class="text-muted small mt-3 mb-0">选课后才能访问本课程的受限资料。</p>
+          {% endif %}
+        </div>
+      </div>
+    {% else %}
+      <div class="card h-100">
+        <div class="card-header bg-white d-flex justify-content-between">
+          <span><i class="bi bi-people me-1"></i>选课名单</span>
+          <span class="badge bg-primary-subtle text-primary">{{ actual_count }} 人</span>
+        </div>
+        <div class="card-body p-0">
+          {% if manages %}
+            {% if roster %}
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 roster-table">
+                  <thead>
+                    <tr>
+                      <th>学号</th>
+                      <th>姓名</th>
+                      <th>状态</th>
+                      <th>选课时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in roster %}
+                      <tr class="{{ 'text-muted' if r.status == 'dropped' else '' }}">
+                        <td>{{ r.username }}</td>
+                        <td>{{ r.display_name }}</td>
+                        <td>
+                          {% if r.status == 'enrolled' %}
+                            <span class="badge bg-success-subtle text-success">在选</span>
+                          {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary">已退课</span>
+                          {% endif %}
+                        </td>
+                        <td class="small">{{ r.enrolled_at }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <div class="p-4 text-muted small">还没有学生选这门课。</div>
+            {% endif %}
+          {% else %}
+            <div class="p-4 text-muted small">
+              你不是这门课的授课教师，无法查看选课名单。
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span>
+          <i class="bi bi-folder2-open me-1"></i>课程资料
+          {% if materials %}<span class="badge bg-light text-muted ms-1">{{ materials | length }}</span>{% endif %}
+        </span>
+        {% if can_upload %}
+          <a class="btn btn-sm btn-primary" href="{{ url_for('upload_material', course_id=course.id) }}">
+            <i class="bi bi-upload me-1"></i>{{ '上传公共资料' if session.role == 'teacher' else '上传我的笔记' }}
+          </a>
+        {% endif %}
+      </div>
+      <div class="card-body p-0">
+        {% if can_access %}
+          <div class="material-toolbar">
+            <form class="row g-2 align-items-center" method="get"
+                  action="{{ url_for('course_detail', course_id=course.id) }}">
+              <div class="col">
+                <input class="form-control form-control-sm" name="mq" value="{{ material_keyword }}"
+                       placeholder="按资料标题或文件名搜索">
+              </div>
+              <div class="col-auto">
+                <select class="form-select form-select-sm" name="mtype">
+                  <option value="">全部类型</option>
+                  {% for ext, label in [('pdf','PDF'), ('docx','DOCX'), ('pptx','PPTX'), ('txt','TXT'), ('md','Markdown')] %}
+                    <option value="{{ ext }}" {% if material_type == ext %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-auto">
+                <button class="btn btn-sm btn-outline-primary"><i class="bi bi-search me-1"></i>筛选</button>
+              </div>
+              {% if material_keyword or material_type %}
+                <div class="col-auto">
+                  <a class="btn btn-sm btn-link text-muted" href="{{ url_for('course_detail', course_id=course.id) }}">重置</a>
+                </div>
+              {% endif %}
+            </form>
+          </div>
+        {% endif %}
+        {% if materials %}
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 material-table">
+              <thead>
+                <tr>
+                  <th>资料</th>
+                  <th>大小</th>
+                  <th>索引状态</th>
+                  <th class="text-end">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in materials %}
+                  {% set can_manage = (m.owner_id == session.user_id) or (session.role == 'teacher' and m.visibility == 'public' and manages) %}
+                  <tr>
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        <span class="file-icon"><i class="bi bi-file-earmark-text"></i></span>
+                        <div class="min-w-0">
+                          <div class="fw-semibold text-truncate" style="max-width: 22rem;">{{ m.title }}</div>
+                          <div class="small text-muted text-truncate" style="max-width: 22rem;">
+                            {{ m.original_name }} · {{ m.owner_name }}
+                            {% if m.visibility == 'public' %}
+                              <span class="badge bg-primary-subtle text-primary ms-1">公共</span>
+                            {% else %}
+                              <span class="badge bg-warning-subtle text-warning ms-1">私人</span>
+                            {% endif %}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="small text-muted text-nowrap">
+                      {% if m.size_bytes >= 1048576 %}
+                        {{ (m.size_bytes / 1048576) | round(1) }} MB
+                      {% else %}
+                        {{ (m.size_bytes / 1024) | round(1) }} KB
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if m.index_status == 'indexed' %}
+                        <span class="badge bg-success-subtle text-success" title="已写入 SeekDB">
+                          <i class="bi bi-check2 me-1"></i>{{ m.chunk_count }} 块
+                        </span>
+                      {% elif m.index_status == 'indexing' %}
+                        <span class="badge bg-info-subtle text-info"><i class="bi bi-arrow-repeat me-1"></i>索引中</span>
+                      {% elif m.index_status == 'failed' %}
+                        <span class="badge bg-danger-subtle text-danger" title="{{ m.index_error or '索引失败' }}">
+                          <i class="bi bi-exclamation-triangle me-1"></i>失败
+                        </span>
+                      {% else %}
+                        <span class="badge bg-warning-subtle text-warning"><i class="bi bi-hourglass-split me-1"></i>待索引</span>
+                      {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('download_material', material_id=m.id) }}" title="下载">
+                        <i class="bi bi-download"></i>
+                      </a>
+                      {% if can_manage %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('edit_material', material_id=m.id) }}" title="编辑">
+                          <i class="bi bi-pencil"></i>
+                        </a>
+                        {% if m.index_status in ['failed', 'pending'] %}
+                          <form class="d-inline" method="post" action="{{ url_for('reindex_material', material_id=m.id) }}">
+                            <button class="btn btn-sm btn-outline-primary" title="重建索引"><i class="bi bi-arrow-repeat"></i></button>
+                          </form>
+                        {% endif %}
+                        <form class="d-inline" method="post" action="{{ url_for('delete_material', material_id=m.id) }}"
+                              onsubmit="return confirm('删除后文件、分块和向量索引都会移除，确定继续？');">
+                          <button class="btn btn-sm btn-outline-danger" title="删除"><i class="bi bi-trash"></i></button>
+                        </form>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% elif can_access %}
+          <div class="empty-inline">
+            <i class="bi bi-cloud-arrow-up"></i>
+            {% if material_keyword or material_type %}
+              <h6>没有符合条件的资料</h6>
+              <p class="mb-0">换个关键词或文件类型试试，或者重置筛选条件。</p>
+            {% else %}
+              <h6>还没有课程资料</h6>
+              <p class="mb-0">
+                {% if session.role == 'teacher' %}
+                  上传课件、教学大纲或实验指导书，系统会自动抽取文本、切块并写入 SeekDB。
+                {% else %}
+                  这里会显示教师上传的公共资料；你也可以上传仅自己可见的私人笔记。
+                {% endif %}
+              </p>
+            {% endif %}
+          </div>
+        {% else %}
+          <div class="empty-inline">
+            <i class="bi bi-lock"></i>
+            <h6>资料区暂不可访问</h6>
+            <p class="mb-0">
+              {% if session.role == 'student' %}
+                你尚未选修这门课，无法查看课程资料。选修成功后即可访问公共资料。
+              {% else %}
+                你不是这门课的授课教师，无法查看资料区。
+              {% endif %}
+            </p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="alert alert-light border mt-3 small permission-note">
+  <i class="bi bi-shield-lock me-1"></i>
+  <strong>权限规则：</strong>教师只能管理自己负责课程的公共资料；学生只能查看公共资料和自己上传的私人笔记。
+  学生上传的私人笔记连授课教师也不可见，S4 的 RAG 检索会先用 SQL 计算可见的 material_id，再做向量检索。
+</div>
+{% endblock %}

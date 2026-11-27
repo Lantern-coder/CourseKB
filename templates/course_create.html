@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}新建课程{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="back-link" href="{{ url_for('courses') }}">
+    <i class="bi bi-arrow-left"></i> 返回课程中心
+  </a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card form-card">
+      <div class="card-body p-4 p-lg-5">
+        <span class="eyebrow">NEW COURSE</span>
+        <h1 class="h3 mb-2">新建课程</h1>
+        <p class="text-muted mb-4">课程号唯一；创建后会自动把你设为该课程的授课教师。</p>
+
+        <form method="post" novalidate>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">课程号 <span class="text-danger">*</span></label>
+              <input class="form-control" name="code" value="{{ form.get('code', '') }}"
+                     placeholder="例如 DB202" maxlength="30" required>
+              <div class="form-text">字母、数字、短横线，2–30 位</div>
+            </div>
+
+            <div class="col-md-8">
+              <label class="form-label">课程名称 <span class="text-danger">*</span></label>
+              <input class="form-control" name="name" value="{{ form.get('name', '') }}"
+                     placeholder="例如 数据库系统概论" maxlength="100" required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">学分</label>
+              <input class="form-control" name="credit" type="number" step="0.5" min="0.5" max="10"
+                     value="{{ form.get('credit', '3.0') }}">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">容量 <span class="text-danger">*</span></label>
+              <input class="form-control" name="capacity" type="number" min="1" max="500"
+                     value="{{ form.get('capacity', '50') }}" required>
+              <div class="form-text">1–500 人；选课事务会锁住这一行做容量判断</div>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label">课程简介</label>
+              <textarea class="form-control" name="description" rows="4"
+                        placeholder="课程内容、资料范围、考核方式等">{{ form.get('description', '') }}</textarea>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-4">
+            <button class="btn btn-primary px-4">
+              <i class="bi bi-check2 me-1"></i>创建课程
+            </button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('courses') }}">取消</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

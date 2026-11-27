@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}数据统计{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">ANALYTICS</span>
+    <h1>数据统计</h1>
+    <p>课程容量、选课人数、资料与分块数量，全部来自多表关联与聚合查询。</p>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-6 col-lg-3">
+    <div class="card stat-card">
+      <div class="stat-icon blue"><i class="bi bi-journal-bookmark"></i></div>
+      <div class="stat-num">{{ totals.courses }}</div>
+      <div class="stat-label">课程总数</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card stat-card">
+      <div class="stat-icon green"><i class="bi bi-people"></i></div>
+      <div class="stat-num">{{ totals.enrollments }}</div>
+      <div class="stat-label">有效选课</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card stat-card">
+      <div class="stat-icon amber"><i class="bi bi-person-video3"></i></div>
+      <div class="stat-num">{{ totals.teachers }}</div>
+      <div class="stat-label">教师</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card stat-card">
+      <div class="stat-icon purple"><i class="bi bi-mortarboard"></i></div>
+      <div class="stat-num">{{ totals.students }}</div>
+      <div class="stat-label">学生</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-md-4">
+    <div class="mini-stat"><i class="bi bi-file-earmark-text"></i><span>资料</span><strong>{{ totals.materials }}</strong></div>
+  </div>
+  <div class="col-md-4">
+    <div class="mini-stat"><i class="bi bi-grid-3x3"></i><span>文档分块</span><strong>{{ totals.chunks }}</strong></div>
+  </div>
+  <div class="col-md-4">
+    <div class="mini-stat"><i class="bi bi-chat-square-quote"></i><span>问答记录</span><strong>{{ totals.qa }}</strong></div>
+  </div>
+</div>
+
+<div class="card mt-4">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-table me-1"></i>课程明细</span>
+    <span class="text-muted small">enrolled_count 与实际选课数应保持一致</span>
+  </div>
+  <div class="card-body p-0">
+    {% if course_rows %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 stats-table">
+          <thead>
+            <tr>
+              <th>课程号</th>
+              <th>课程名称</th>
+              <th class="text-end">容量</th>
+              <th class="text-end">课程表计数</th>
+              <th class="text-end">实际选课</th>
+              <th>一致性</th>
+              <th class="text-end">资料</th>
+              <th class="text-end">分块</th>
+              <th class="text-end">问答</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in course_rows %}
+              <tr>
+                <td><span class="course-code small-code">{{ r.code }}</span></td>
+                <td>
+                  <a class="table-link" href="{{ url_for('course_detail', course_id=r.id) }}">{{ r.name }}</a>
+                </td>
+                <td class="text-end">{{ r.capacity }}</td>
+                <td class="text-end">{{ r.enrolled_count }}</td>
+                <td class="text-end">{{ r.actual_count }}</td>
+                <td>
+                  {% if r.enrolled_count == r.actual_count %}
+                    <span class="badge bg-success-subtle text-success">一致</span>
+                  {% else %}
+                    <span class="badge bg-danger-subtle text-danger">不一致</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">{{ r.material_count }}</td>
+                <td class="text-end">{{ r.chunk_count }}</td>
+                <td class="text-end">{{ r.qa_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="p-4 text-muted">暂无可统计的课程。</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="alert alert-light border mt-3 small">
+  <i class="bi bi-info-circle me-1"></i>
+  统计页对应验收中的“聚合统计查询”：每门课的有效选课数、资料数、分块数和问答数都由相关子查询统计；
+  一致性列用于检查事务维护的 <code>courses.enrolled_count</code> 是否与 <code>enrollments</code> 的真实记录相符。
+</div>
+{% endblock %}

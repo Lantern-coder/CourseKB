@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}课程中心{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">COURSE CENTER</span>
+    <h1>课程中心</h1>
+    <p>
+      {% if session.role == 'teacher' %}
+        管理你负责的课程，查看选课人数与容量一致性。
+      {% else %}
+        浏览课程、选课或退课；容量约束与重复选课由数据库事务把关。
+      {% endif %}
+    </p>
+  </div>
+  {% if session.role == 'teacher' %}
+    <a class="btn btn-primary btn-lg" href="{{ url_for('create_course') }}">
+      <i class="bi bi-plus-lg me-1"></i>新建课程
+    </a>
+  {% endif %}
+</div>
+
+<div class="toolbar card">
+  <div class="card-body py-3">
+    <form class="d-flex flex-wrap gap-2" method="get" action="{{ url_for('courses') }}">
+      <div class="input-group search-box">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input class="form-control" name="q" value="{{ keyword }}" placeholder="按课程名或课程号搜索，例如 DB201">
+      </div>
+      <button class="btn btn-outline-primary">搜索</button>
+      {% if keyword %}
+        <a class="btn btn-outline-secondary" href="{{ url_for('courses') }}">清除</a>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+{% if courses %}
+<div class="row g-4 mt-1">
+  {% for c in courses %}
+    {% set pct = ((c.enrolled_count * 100 / c.capacity) | round(0) | int) %}
+    {% set bar_class = 'bg-danger' if pct >= 100 else ('bg-warning' if pct >= 80 else 'bg-success') %}
+    <div class="col-md-6 col-xl-4">
+      <div class="card course-card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="course-code">{{ c.code }}</span>
+            <div class="d-flex gap-1">
+              {% if c.status != 'open' %}
+                <span class="badge bg-secondary-subtle text-secondary">已关闭</span>
+              {% endif %}
+              {% if session.role == 'student' and c.my_status == 'enrolled' %}
+                <span class="badge bg-primary-subtle text-primary">已选</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <h5 class="course-name">{{ c.name }}</h5>
+          <p class="course-desc">{{ c.description or '暂无课程简介' }}</p>
+
+          <div class="teacher-line">
+            <i class="bi bi-person-video3"></i>
+            {{ c.teacher_names or '未安排教师' }}
+          </div>
+
+          <div class="capacity mt-3">
+            <div class="d-flex justify-content-between small text-muted mb-1">
+              <span>已选 {{ c.enrolled_count }} / {{ c.capacity }}</span>
+              <span>{{ pct }}%</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar {{ bar_class }}" style="width: {{ pct if pct <= 100 else 100 }}%"></div>
+            </div>
+          </div>
+
+          {% if c.enrolled_count != c.actual_count %}
+            <div class="count-warn mt-2">
+              <i class="bi bi-exclamation-triangle"></i>
+              课程表计数 {{ c.enrolled_count }}，实际选课 {{ c.actual_count }}，存在不一致
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="card-footer course-footer">
+          <a class="btn btn-sm btn-link" href="{{ url_for('course_detail', course_id=c.id) }}">
+            查看详情 <i class="bi bi-arrow-right"></i>
+          </a>
+
+          {% if session.role == 'teacher' %}
+            <a class="btn btn-sm btn-primary" href="{{ url_for('course_detail', course_id=c.id) }}">课程管理</a>
+          {% else %}
+            {% if c.my_status == 'enrolled' %}
+              <form method="post" action="{{ url_for('drop', course_id=c.id) }}">
+                <button class="btn btn-sm btn-outline-danger">退课</button>
+              </form>
+            {% elif c.enrolled_count >= c.capacity %}
+              <button class="btn btn-sm btn-secondary" disabled>容量已满</button>
+            {% elif c.status != 'open' %}
+              <button class="btn btn-sm btn-secondary" disabled>未开放</button>
+            {% else %}
+              <form method="post" action="{{ url_for('enroll', course_id=c.id) }}">
+                <button class="btn btn-sm btn-primary">选课</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state card">
+  <div class="card-body text-center py-5">
+    <i class="bi bi-inbox display-5 text-muted"></i>
+    <h5 class="mt-3">没有找到课程</h5>
+    <p class="text-muted mb-0">
+      {% if keyword %}换个关键词试试。{% else %}当前还没有课程数据。{% endif %}
+    </p>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

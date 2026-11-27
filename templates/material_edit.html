@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}编辑资料 · {{ material.title }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="back-link" href="{{ url_for('course_detail', course_id=material.course_id) }}">
+    <i class="bi bi-arrow-left"></i> 返回 {{ material.course_name }}
+  </a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card upload-card">
+      <div class="card-body p-4 p-lg-5">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <span class="course-code">{{ material.course_code }}</span>
+          {% if material.visibility == 'public' %}
+            <span class="badge bg-primary-subtle text-primary">公共资料</span>
+          {% else %}
+            <span class="badge bg-warning-subtle text-warning">私人资料</span>
+          {% endif %}
+        </div>
+        <h1 class="h3 mb-4">编辑资料</h1>
+
+        <div class="current-file mb-4">
+          <i class="bi bi-file-earmark-text"></i>
+          <div>
+            <div class="fw-semibold">{{ material.original_name }}</div>
+            <div class="small text-muted">
+              {{ material.owner_name }} 上传 ·
+              {% if material.size_bytes >= 1048576 %}
+                {{ (material.size_bytes / 1048576) | round(1) }} MB
+              {% else %}
+                {{ (material.size_bytes / 1024) | round(1) }} KB
+              {% endif %}
+              · 当前索引 {{ material.chunk_count }} 块
+            </div>
+          </div>
+        </div>
+
+        <form method="post" enctype="multipart/form-data">
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="title">资料标题</label>
+            <input class="form-control" id="title" name="title" maxlength="200"
+                   value="{{ material.title }}" required>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-semibold" for="file">替换文件（可选）</label>
+            <label class="file-picker" for="file">
+              <span class="btn btn-outline-primary btn-sm"><i class="bi bi-folder2-open me-1"></i>选择文件</span>
+              <span class="file-name" id="fileName">未选择文件</span>
+            </label>
+            <input class="file-input" type="file" id="file" name="file"
+                   accept=".pdf,.docx,.pptx,.txt,.md">
+            <div class="form-text">
+              不选文件则只修改标题；选择新文件会替换原文件，并重新抽取、切块、建立向量索引。
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-primary btn-lg">
+              <i class="bi bi-check2 me-1"></i>保存修改
+            </button>
+            <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('course_detail', course_id=material.course_id) }}">取消</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const fileInput = document.getElementById("file");
+  const fileName = document.getElementById("fileName");
+  fileInput.addEventListener("change", function () {
+    fileName.textContent = fileInput.files.length ? fileInput.files[0].name : "未选择文件";
+  });
+</script>
+{% endblock %}

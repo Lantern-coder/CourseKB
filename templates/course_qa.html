@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}课程问答 · {{ course.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="back-link" href="{{ url_for('course_detail', course_id=course.id) }}">
+    <i class="bi bi-arrow-left"></i> 返回 {{ course.name }}
+  </a>
+</div>
+
+<div class="qa-hero">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <span class="course-code">{{ course.code }}</span>
+      <span class="badge bg-primary-subtle text-primary">RAG 课程问答</span>
+      {% if has_api_key %}
+        <span class="badge bg-success-subtle text-success"><i class="bi bi-stars me-1"></i>DeepSeek 已连接</span>
+      {% else %}
+        <span class="badge bg-warning-subtle text-warning"><i class="bi bi-wifi-off me-1"></i>离线摘要模式</span>
+      {% endif %}
+    </div>
+    <h1 class="detail-title">问课程资料</h1>
+    <p class="detail-desc mb-0">
+      只检索你在这门课有权访问的资料：教师上传的公共课件 + 你自己上传的私人笔记。
+      回答会带引用来源，资料删除或退课后立即失效。
+    </p>
+  </div>
+  <div class="qa-topk">
+    <span>Top-K</span>
+    <strong>{{ top_k }}</strong>
+    <small>向量召回</small>
+  </div>
+</div>
+
+{% if not has_api_key %}
+<div class="alert alert-warning border-0 mt-3 small">
+  <i class="bi bi-info-circle me-1"></i>
+  当前没有配置 <code>DEEPSEEK_API_KEY</code>，系统会返回“原文摘录式摘要”，仍然带引用来源。
+  在 <code>.env</code> 填入 Key 并重启 Flask 后，会自动切换为 DeepSeek 综合回答。
+</div>
+{% endif %}
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-8">
+    <div class="card qa-card">
+      <div class="card-body p-4">
+        <form method="post" class="qa-form">
+          <label class="form-label fw-semibold" for="question">你的问题</label>
+          <textarea class="form-control" id="question" name="question" rows="3" maxlength="500"
+                    placeholder="例如：结合老师的课件和我上传的笔记，解释 BCNF 与 3NF 的区别"
+                    required>{{ record.question if record else '' }}</textarea>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary sample-q"
+                      data-q="结合老师的课件和我上传的笔记，解释 BCNF 与 3NF 的区别">
+                BCNF 与 3NF 的区别
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary sample-q"
+                      data-q="为什么选课需要使用 SELECT ... FOR UPDATE 行锁？">
+                选课行锁
+              </button>
+            </div>
+            <button class="btn btn-primary px-4">
+              <i class="bi bi-send me-1"></i>提问并检索
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if record %}
+      <div class="card qa-answer-card mt-3">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span class="fw-semibold"><i class="bi bi-chat-square-text me-1"></i>回答</span>
+          <div class="d-flex align-items-center gap-2">
+            {% if record.answer_mode == 'llm' %}
+              <span class="badge bg-success-subtle text-success">DeepSeek · {{ record.model_name or 'LLM' }}</span>
+            {% else %}
+              <span class="badge bg-warning-subtle text-warning">检索摘要</span>
+            {% endif %}
+            <span class="small text-muted">{{ record.latency_ms }} ms · {{ record.created_at }}</span>
+          </div>
+        </div>
+        <div class="card-body p-4">
+          <div class="qa-question">
+            <i class="bi bi-patch-question"></i>{{ record.question }}
+          </div>
+          <div class="qa-answer">{{ record.answer }}</div>
+
+          {% if record.citations %}
+            <div class="qa-citations">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0"><i class="bi bi-link-45deg me-1"></i>引用来源</h6>
+                <span class="small text-muted">共 {{ record.citations | length }} 段，仅来自你有权访问的资料</span>
+              </div>
+              {% for c in record.citations %}
+                <div class="citation-card">
+                  <div class="citation-head">
+                    <span class="citation-index">[{{ c.index }}]</span>
+                    <span class="fw-semibold">{{ c.title }}</span>
+                    {% if c.visibility == 'public' %}
+                      <span class="badge bg-primary-subtle text-primary">公共</span>
+                    {% else %}
+                      <span class="badge bg-warning-subtle text-warning">私人</span>
+                    {% endif %}
+                    <span class="text-muted small">{{ c.owner_name }} · 第 {{ c.chunk_no }} 块</span>
+                    <a class="btn btn-sm btn-outline-secondary ms-auto"
+                       href="{{ url_for('download_material', material_id=c.material_id) }}" title="下载原文件">
+                      <i class="bi bi-download"></i>
+                    </a>
+                  </div>
+                  <p class="citation-snippet">{{ c.snippet }}</p>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="alert alert-light border mt-4 mb-0 small">
+              本次没有检索到可引用的资料。请先让教师上传课件，或上传自己的私人笔记。
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% else %}
+      <div class="card qa-placeholder mt-3">
+        <div class="card-body text-center p-5">
+          <div class="qa-placeholder-icon"><i class="bi bi-chat-dots"></i></div>
+          <h5>还没有提问</h5>
+          <p class="text-muted mb-0">输入问题后，系统会先做权限过滤，再从 SeekDB 召回相关分块。</p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card side-card">
+      <div class="card-header bg-white"><i class="bi bi-shield-check me-1"></i>检索范围</div>
+      <div class="card-body">
+        <div class="scope-item"><i class="bi bi-check2-circle"></i><span>本课程教师上传的公共资料</span></div>
+        <div class="scope-item"><i class="bi bi-check2-circle"></i><span>你自己上传的私人笔记</span></div>
+        <div class="scope-item muted"><i class="bi bi-x-circle"></i><span>其他学生的私人笔记</span></div>
+        <div class="scope-item muted"><i class="bi bi-x-circle"></i><span>未选课程 / 已删除资料</span></div>
+        <div class="scope-note">
+          检索前先用 SQL 计算可见的 <code>material_id</code> 白名单，再传给 SeekDB 的
+          <code>where</code> 条件；检索后还会回 MySQL 再校验一次资料状态。
+        </div>
+      </div>
+    </div>
+
+    <div class="card side-card mt-3">
+      <div class="card-header bg-white d-flex justify-content-between">
+        <span><i class="bi bi-clock-history me-1"></i>最近提问</span>
+        <span class="badge bg-light text-muted">{{ history | length }}</span>
+      </div>
+      <div class="card-body p-2">
+        {% for h in history %}
+          <a class="history-item {{ 'active' if record and h.id == record.id else '' }}"
+             href="{{ url_for('course_qa', course_id=course.id, qid=h.id) }}">
+            <div class="history-question">{{ h.question }}</div>
+            <div class="history-meta">
+              <span>{{ h.created_at }}</span>
+              <span>{{ 'LLM' if h.answer_mode == 'llm' else '摘要' }} · {{ h.latency_ms }} ms</span>
+            </div>
+          </a>
+        {% else %}
+          <div class="text-muted small p-3">还没有问答记录，提第一个问题吧。</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll(".sample-q").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.getElementById("question").value = button.dataset.q;
+      document.getElementById("question").focus();
+    });
+  });
+</script>
+{% endblock %}

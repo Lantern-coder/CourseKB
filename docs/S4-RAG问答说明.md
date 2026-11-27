@@ -230,9 +230,9 @@ CREATE TABLE qa_records (
 3. 回答页显示“检索摘要”标记。
 4. 回答正文含 BCNF/3NF 内容。
 5. `qa_records` 写入成功，`answer_mode='extractive'`，`latency_ms` 非空，引用 ≥2 条。
-6. 引用同时包含公共课件（material 1）和本人私人笔记（material 8）。
+6. 引用同时包含公共课件和本人私人笔记。
 7. 所有引用 `material_id` 都在 `visible_material_ids(DB201, s_zhang)` 内。
-8. `visible_material_ids(DB201, s_zhang) = [1,5,6,7,8]`。
+8. `visible_material_ids(DB201, s_zhang)` 与 SQL 白名单一致，至少 5 份且包含私人笔记。
 9. `visible_material_ids(DB201, s_liu) = []`（未选课）。
 10. `s_liu` 提问 403。
 11. 教师访问问答页 403。

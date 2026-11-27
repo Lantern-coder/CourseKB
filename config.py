@@ -19,7 +19,8 @@ class Config:
     DB_NAME = os.getenv("DB_NAME", "course_kb")
 
     UPLOAD_DIR = BASE_DIR / "uploads"
-    MAX_CONTENT_LENGTH = 20 * 1024 * 1024  # 单文件 20MB
+    MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "100"))
+    MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024  # 单文件上限，默认 100MB
 
     ALLOWED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".txt", ".md"}
 
@@ -33,7 +34,7 @@ class Config:
     VECTOR_DIM = 512
     CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "300"))
     CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "100"))
-    MAX_CHUNKS_PER_MATERIAL = int(os.getenv("MAX_CHUNKS_PER_MATERIAL", "300"))
+    MAX_CHUNKS_PER_MATERIAL = int(os.getenv("MAX_CHUNKS_PER_MATERIAL", "1000"))
 
     # S4 RAG 问答
     RAG_TOP_K = int(os.getenv("RAG_TOP_K", "6"))

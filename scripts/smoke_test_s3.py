@@ -325,16 +325,17 @@ def main():
         response.status_code == 200 and "上传的文件为空" in response.text,
     )
 
-    # 16.1 超过 20MB 被 413 拦截
+    # 16.1 超过上限被 413 拦截
     large = Path(tempfile.gettempdir()) / "large.txt"
     with open(large, "wb") as handle:
-        handle.write(b"x" * (21 * 1024 * 1024))
+        handle.write(b"x" * ((Config.MAX_UPLOAD_MB + 1) * 1024 * 1024))
     response = upload(teacher, db201, large, PREFIX + "超大文件", "text/plain")
     check(
-        "超过 20MB 被 413 拦截",
-        response.status_code == 413 and "20MB" in response.text,
+        f"超过 {Config.MAX_UPLOAD_MB}MB 被 413 拦截",
+        response.status_code == 413 and f"{Config.MAX_UPLOAD_MB}MB" in response.text,
         f"http={response.status_code}",
     )
+    large.unlink(missing_ok=True)
 
     # 17. 最终一致性：没有遗留 active 测试资料
     leftover = one(

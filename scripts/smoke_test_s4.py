@@ -156,7 +156,16 @@ def main():
     )
     check(
         "引用同时包含公共课件和私人笔记",
-        1 in material_ids and 8 in material_ids,
+        any(mid in {row["id"] for row in q(
+            conn,
+            "SELECT id FROM materials WHERE course_id=%s AND status='active' AND visibility='public'",
+            (db201,),
+        )} for mid in material_ids)
+        and any(mid in {row["id"] for row in q(
+            conn,
+            "SELECT id FROM materials WHERE course_id=%s AND status='active' AND visibility='private' AND owner_id=%s",
+            (db201, student_id),
+        )} for mid in material_ids),
         str(material_ids),
     )
     check(
@@ -166,8 +175,27 @@ def main():
     )
 
     # 4. 可见集合与越权
-    check("已选课学生可见集合包含 5 份资料", visible_material_ids(db201, student_id) == [1, 5, 6, 7, 8],
-          str(visible_material_ids(db201, student_id)))
+    expected_visible = [
+        row["id"]
+        for row in q(
+            conn,
+            """
+            SELECT m.id FROM materials m
+            JOIN enrollments e
+              ON e.course_id = m.course_id AND e.student_id = %s AND e.status = 'enrolled'
+            WHERE m.course_id = %s AND m.status = 'active'
+              AND (m.owner_id = %s OR m.visibility = 'public')
+            ORDER BY m.id
+            """,
+            (student_id, db201, student_id),
+        )
+    ]
+    actual_visible = visible_material_ids(db201, student_id)
+    check(
+        "已选课学生可见集合与 SQL 白名单一致",
+        actual_visible == expected_visible and len(actual_visible) >= 5 and 8 in actual_visible,
+        str(actual_visible),
+    )
     check("未选课学生可见集合为空", visible_material_ids(db201, outsider_id) == [])
 
     response = ask(outsider, db201, PREFIX + "越权提问")
@@ -232,7 +260,7 @@ def main():
     check("退课后问答页 403", response.status_code == 403, f"http={response.status_code}")
 
     student.post(f"{BASE_URL}/courses/{db201}/enroll", timeout=10)
-    check("重新选课后可见集合恢复", visible_material_ids(db201, student_id) == [1, 5, 6, 7, 8])
+    check("重新选课后可见集合恢复", visible_material_ids(db201, student_id) == expected_visible)
     response = student.get(f"{BASE_URL}/courses/{db201}/qa", timeout=10)
     check("重新选课后问答页恢复 200", response.status_code == 200, f"http={response.status_code}")
 

@@ -145,7 +145,7 @@ def _save_upload(file_storage, course_id, ext):
         raise BusinessError("上传的文件为空")
     if size > Config.MAX_CONTENT_LENGTH:
         dest.unlink(missing_ok=True)
-        raise BusinessError("文件超过 20MB 限制")
+        raise BusinessError(f"文件超过 {Config.MAX_UPLOAD_MB}MB 限制")
     return stored_rel, dest, size
 
 
@@ -359,6 +359,7 @@ def upload_material(course_id):
                 if session["role"] == "teacher"
                 else "例如：我的 BCNF 复习笔记"
             ),
+            max_upload_mb=Config.MAX_UPLOAD_MB,
         )
 
     file = request.files.get("file")
@@ -913,7 +914,7 @@ def not_found(_error):
 
 @app.errorhandler(413)
 def too_large(_error):
-    return render_template("error.html", code=413, title="文件太大", message="单个文件不能超过 20MB。"), 413
+    return render_template("error.html", code=413, title="文件太大", message=f"单个文件不能超过 {Config.MAX_UPLOAD_MB}MB。"), 413
 
 
 @app.errorhandler(500)

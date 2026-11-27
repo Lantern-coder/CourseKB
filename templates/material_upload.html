@@ -25,7 +25,7 @@
 
         <div class="alert alert-light border small mb-4">
           <i class="bi bi-info-circle me-1"></i>
-          支持 PDF、DOCX、PPTX、TXT、Markdown，单文件不超过 20MB。上传成功后系统会自动抽取文本、
+          支持 PDF、DOCX、PPTX、TXT、Markdown，单文件不超过 {{ max_upload_mb }}MB。上传成功后系统会自动抽取文本、
           按约 300 字切块、用 BGE 编码并写入 SeekDB；资料列表会显示索引状态和分块数。
         </div>
 

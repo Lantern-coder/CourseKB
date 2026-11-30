@@ -1,0 +1,17 @@
+[Unit]
+Description=CourseKB 课程知识库演示服务
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/seekdb-labs/course-kb
+Environment=FLASK_DEBUG=0
+ExecStart=/home/ubuntu/seekdb-labs/course-kb/.venv/bin/python app.py
+Restart=always
+RestartSec=3
+StandardOutput=append:/home/ubuntu/seekdb-labs/course-kb/flask.log
+StandardError=append:/home/ubuntu/seekdb-labs/course-kb/flask.log
+
+[Install]
+WantedBy=multi-user.target

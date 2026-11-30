@@ -89,6 +89,16 @@ cp .env.example .env
 sudo service mysql start
 ```
 
+演示时建议后台常驻，避免关掉终端窗口服务就退出：
+
+```bash
+sudo cp scripts/coursekb.service /etc/systemd/system/coursekb.service
+sudo systemctl daemon-reload && sudo systemctl enable --now coursekb
+# 之后：sudo systemctl status coursekb / restart coursekb / stop coursekb
+```
+
+前端依赖（Bootstrap 5.3.3、Bootstrap Icons 及字体）已放在 `static/vendor/`，不再依赖 CDN，教室断网也能正常渲染。
+
 ## 演示账号
 
 | 角色 | 用户名 | 密码 | 姓名 |

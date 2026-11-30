@@ -16,7 +16,7 @@
         <h1 class="h3 mb-2">新建课程</h1>
         <p class="text-muted mb-4">课程号唯一；创建后会自动把你设为该课程的授课教师。</p>
 
-        <form method="post" novalidate>
+        <form method="post" novalidate data-disable-submit>
           <div class="row g-3">
             <div class="col-md-4">
               <label class="form-label">课程号 <span class="text-danger">*</span></label>
@@ -52,7 +52,7 @@
           </div>
 
           <div class="d-flex gap-2 mt-4">
-            <button class="btn btn-primary px-4">
+            <button class="btn btn-primary px-4" data-submit-button data-loading-text="正在创建">
               <i class="bi bi-check2 me-1"></i>创建课程
             </button>
             <a class="btn btn-outline-secondary" href="{{ url_for('courses') }}">取消</a>

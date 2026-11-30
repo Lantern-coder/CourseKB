@@ -38,6 +38,10 @@ class Config:
 
     # S4 RAG 问答
     RAG_TOP_K = int(os.getenv("RAG_TOP_K", "6"))
+    # BGE-small-zh + SeekDB L2：当前课程语料实测相关命中多在 0.76–0.95。
+    # 设为负数可关闭距离过滤；部署新语料后应重新抽样校准。
+    RAG_MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE", "1.0"))
+    RAG_MAX_PER_MATERIAL = int(os.getenv("RAG_MAX_PER_MATERIAL", "2"))
     RAG_MAX_CONTEXT_CHARS = int(os.getenv("RAG_MAX_CONTEXT_CHARS", "600"))
     DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
     DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")

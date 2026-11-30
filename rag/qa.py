@@ -8,7 +8,9 @@ from .retriever import retrieve
 def answer_question(question: str, course_id: int, student_id: int):
     started = time.perf_counter()
     hits, visible_ids = retrieve(question, course_id, student_id)
-    generated = generate_answer(question, hits)
+    generated = generate_answer(
+        question, hits, has_indexed_materials=bool(visible_ids)
+    )
 
     citations = [
         {

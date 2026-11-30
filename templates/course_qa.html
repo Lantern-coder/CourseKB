@@ -14,7 +14,7 @@
       <span class="course-code">{{ course.code }}</span>
       <span class="badge bg-primary-subtle text-primary">RAG 课程问答</span>
       {% if has_api_key %}
-        <span class="badge bg-success-subtle text-success"><i class="bi bi-stars me-1"></i>DeepSeek 已连接</span>
+        <span class="badge bg-success-subtle text-success"><i class="bi bi-stars me-1"></i>DeepSeek 已配置</span>
       {% else %}
         <span class="badge bg-warning-subtle text-warning"><i class="bi bi-wifi-off me-1"></i>离线摘要模式</span>
       {% endif %}
@@ -28,7 +28,7 @@
   <div class="qa-topk">
     <span>Top-K</span>
     <strong>{{ top_k }}</strong>
-    <small>向量召回</small>
+    <small>距离 ≤ {{ max_distance }} · 过滤低相关片段</small>
   </div>
 </div>
 
@@ -44,7 +44,7 @@
   <div class="col-lg-8">
     <div class="card qa-card">
       <div class="card-body p-4">
-        <form method="post" class="qa-form">
+        <form method="post" class="qa-form" data-disable-submit>
           <label class="form-label fw-semibold" for="question">你的问题</label>
           <textarea class="form-control" id="question" name="question" rows="3" maxlength="500"
                     placeholder="例如：结合老师的课件和我上传的笔记，解释 BCNF 与 3NF 的区别"
@@ -60,7 +60,7 @@
                 选课行锁
               </button>
             </div>
-            <button class="btn btn-primary px-4">
+            <button class="btn btn-primary px-4" data-submit-button data-loading-text="正在检索并生成回答">
               <i class="bi bi-send me-1"></i>提问并检索
             </button>
           </div>
@@ -115,7 +115,7 @@
             </div>
           {% else %}
             <div class="alert alert-light border mt-4 mb-0 small">
-              本次没有检索到可引用的资料。请先让教师上传课件，或上传自己的私人笔记。
+              本次没有足够相关、可引用的资料。可以换一个更具体的问法，或补充课程资料后再试。
             </div>
           {% endif %}
         </div>

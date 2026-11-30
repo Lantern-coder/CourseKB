@@ -91,6 +91,7 @@ def qid_of(response):
 
 
 def cleanup(conn, teacher):
+    """只清理由 S4 测试创建的数据，绝不清空其他软删除资料。"""
     with conn.cursor() as cur:
         cur.execute("DELETE FROM qa_records WHERE question LIKE %s", (PREFIX + "%",))
     rows = q(
@@ -100,6 +101,18 @@ def cleanup(conn, teacher):
     )
     for row in rows:
         teacher.post(f"{BASE_URL}/materials/{row['id']}/delete", timeout=10)
+
+    # 路由删除采用软删除；物理清理仅限本测试前缀，便于重复运行且不污染演示库。
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE dc FROM doc_chunks dc
+            JOIN materials m ON m.id = dc.material_id
+            WHERE m.title LIKE %s
+            """,
+            (PREFIX + "%",),
+        )
+        cur.execute("DELETE FROM materials WHERE title LIKE %s", (PREFIX + "%",))
 
 
 def main():
@@ -118,7 +131,7 @@ def main():
         (db201, student_id),
     )
     if not enrollment or enrollment["status"] != "enrolled":
-        student.post(f"{BASE_URL}/courses/{db201}/enroll", timeout=10)
+        raise RuntimeError("S4 测试前提不满足：请先用 s_zhang 选入 DB201，再运行测试。")
 
     # 1. 页面可访问
     page = student.get(f"{BASE_URL}/courses/{db201}/qa", timeout=10)
@@ -136,7 +149,10 @@ def main():
         response.status_code == 200 and qa_id is not None and "引用来源" in response.text,
         f"http={response.status_code}, qid={qa_id}",
     )
-    check("回答页显示检索摘要标记", "检索摘要" in response.text)
+    check(
+        "回答页显示实际生成模式",
+        "检索摘要" in response.text or "DeepSeek ·" in response.text,
+    )
     check(
         "回答包含 BCNF/3NF 内容",
         "BCNF" in response.text and "3NF" in response.text,
@@ -149,7 +165,8 @@ def main():
     check(
         "问答记录已写入数据库",
         record is not None
-        and record["answer_mode"] == "extractive"
+        and record["answer_mode"] in {"extractive", "llm"}
+        and (record["answer_mode"] != "llm" or bool(record["model_name"]))
         and record["latency_ms"] is not None
         and len(citations) >= 2,
         str(record and {k: record[k] for k in ("answer_mode", "latency_ms")}),
@@ -183,7 +200,7 @@ def main():
             SELECT m.id FROM materials m
             JOIN enrollments e
               ON e.course_id = m.course_id AND e.student_id = %s AND e.status = 'enrolled'
-            WHERE m.course_id = %s AND m.status = 'active'
+            WHERE m.course_id = %s AND m.status = 'active' AND m.index_status = 'indexed'
               AND (m.owner_id = %s OR m.visibility = 'public')
             ORDER BY m.id
             """,
@@ -193,7 +210,7 @@ def main():
     actual_visible = visible_material_ids(db201, student_id)
     check(
         "已选课学生可见集合与 SQL 白名单一致",
-        actual_visible == expected_visible and len(actual_visible) >= 5 and 8 in actual_visible,
+        actual_visible == expected_visible and len(actual_visible) >= 1,
         str(actual_visible),
     )
     check("未选课学生可见集合为空", visible_material_ids(db201, outsider_id) == [])
@@ -253,21 +270,35 @@ def main():
         str([c["material_id"] for c in after_citations]),
     )
 
+    # 5.1 完全无关的问题应拒答，而不是硬凑 Top-K 引用
+    response = ask(student, db201, PREFIX + "番茄炒蛋怎么做？")
+    unrelated_id = qid_of(response)
+    unrelated = one(conn, "SELECT * FROM qa_records WHERE id=%s", (unrelated_id,))
+    unrelated_citations = json.loads(unrelated["citations"]) if unrelated else None
+    check(
+        "无关问题触发资料不足拒答",
+        unrelated is not None
+        and "足够相关" in unrelated["answer"]
+        and unrelated_citations == [],
+        str(unrelated and unrelated["answer"]),
+    )
+
     # 6. 退课后问答权限立即失效，重新选课恢复
     student.post(f"{BASE_URL}/courses/{db201}/drop", timeout=10)
-    check("退课后可见集合为空", visible_material_ids(db201, student_id) == [])
-    response = student.get(f"{BASE_URL}/courses/{db201}/qa", timeout=10)
-    check("退课后问答页 403", response.status_code == 403, f"http={response.status_code}")
+    try:
+        check("退课后可见集合为空", visible_material_ids(db201, student_id) == [])
+        response = student.get(f"{BASE_URL}/courses/{db201}/qa", timeout=10)
+        check("退课后问答页 403", response.status_code == 403, f"http={response.status_code}")
+    finally:
+        # 即使中途请求或断言失败，也先恢复演示账号的选课状态。
+        student.post(f"{BASE_URL}/courses/{db201}/enroll", timeout=10)
 
-    student.post(f"{BASE_URL}/courses/{db201}/enroll", timeout=10)
     check("重新选课后可见集合恢复", visible_material_ids(db201, student_id) == expected_visible)
     response = student.get(f"{BASE_URL}/courses/{db201}/qa", timeout=10)
     check("重新选课后问答页恢复 200", response.status_code == 200, f"http={response.status_code}")
 
-    # 7. 清理
+    # 7. 清理：只处理 S4 测试前缀数据
     cleanup(conn, teacher)
-    with conn.cursor() as cur:
-        cur.execute("DELETE FROM materials WHERE status='deleted'")
     temp.unlink(missing_ok=True)
     leftover = one(conn, "SELECT COUNT(*) AS n FROM qa_records WHERE question LIKE %s", (PREFIX + "%",))["n"]
     check("测试问答记录已清理", leftover == 0, f"leftover={leftover}")

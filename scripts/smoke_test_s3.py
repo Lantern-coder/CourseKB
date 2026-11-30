@@ -86,6 +86,18 @@ def cleanup_prefix(conn, teacher, student):
         session = teacher if row["username"] == "t_wang" else student
         session.post(f"{BASE_URL}/materials/{row['id']}/delete", timeout=10)
 
+    # 软删除由业务路由完成；物理清理只限本测试前缀，避免重复运行积累测试行。
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE dc FROM doc_chunks dc
+            JOIN materials m ON m.id = dc.material_id
+            WHERE m.title LIKE %s
+            """,
+            (PREFIX + "%",),
+        )
+        cur.execute("DELETE FROM materials WHERE title LIKE %s", (PREFIX + "%",))
+
 
 def main():
     conn = db()
@@ -219,8 +231,42 @@ def main():
         str(renamed),
     )
 
-    # 11. 学生替换自己的笔记文件并重建索引
+    # 10.1 用无文本 PDF 替换：旧文件、标题和旧索引必须保留
     old_path = Config.UPLOAD_DIR / note["stored_path"]
+    old_vectors = [row["vector_id"] for row in q(
+        conn, "SELECT vector_id FROM doc_chunks WHERE material_id=%s ORDER BY chunk_no", (note["id"],)
+    )]
+    rejected_pdf = Path(tempfile.gettempdir()) / "rejected_replacement.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    with open(rejected_pdf, "wb") as handle:
+        writer.write(handle)
+    with open(rejected_pdf, "rb") as handle:
+        response = student.post(
+            f"{BASE_URL}/materials/{note['id']}/edit",
+            data={"title": PREFIX + "不应生效的新标题"},
+            files={"file": ("空白替换.pdf", handle, "application/pdf")},
+            timeout=300,
+        )
+    rejected = one(conn, "SELECT * FROM materials WHERE id=%s", (note["id"],))
+    current_vectors = [row["vector_id"] for row in q(
+        conn, "SELECT vector_id FROM doc_chunks WHERE material_id=%s ORDER BY chunk_no", (note["id"],)
+    )]
+    check(
+        "失败替换不覆盖旧文件与资料元数据",
+        response.status_code == 200
+        and rejected["title"] == PREFIX + "私人笔记-已改名"
+        and rejected["stored_path"] == note["stored_path"]
+        and rejected["index_status"] == "indexed"
+        and rejected["chunk_count"] == len(old_vectors)
+        and old_path.exists()
+        and "本次替换未生效" in response.text,
+        str(rejected),
+    )
+    check("失败替换保留旧向量映射", current_vectors == old_vectors and len(old_vectors) > 0)
+    rejected_pdf.unlink(missing_ok=True)
+
+    # 11. 学生替换自己的笔记文件并重建索引
     with open(BASE_DIR / "samples" / "学生笔记_BCNF复习.md", "rb") as handle:
         response = student.post(
             f"{BASE_URL}/materials/{note['id']}/edit",
@@ -251,6 +297,9 @@ def main():
         response.status_code == 200 and changed["title"] == PREFIX + "教学大纲-已改名",
         str(changed),
     )
+    vector_row = one(conn, "SELECT vector_id FROM doc_chunks WHERE material_id=%s LIMIT 1", (syllabus_id,))
+    metadata = get_store().collection.get(ids=[vector_row["vector_id"]], include=["metadatas"])["metadatas"][0]
+    check("资料标题同步到 SeekDB 元数据", metadata.get("title") == changed["title"], str(metadata))
 
     # 13. 删除公共资料，分块同步清空
     response = teacher.post(f"{BASE_URL}/materials/{syllabus_id}/delete", timeout=10)
@@ -273,6 +322,39 @@ def main():
         "删除后课程页不再显示该资料",
         PREFIX + "教学大纲" not in teacher.get(f"{BASE_URL}/courses/{db201}", timeout=10).text,
     )
+
+    # 13.1 退课后，即使知道私人笔记 URL 也不能继续操作
+    try:
+        student.post(f"{BASE_URL}/courses/{db201}/drop", timeout=10)
+        dropped = one(
+            conn,
+            "SELECT status FROM enrollments WHERE course_id=%s AND student_id=%s",
+            (db201, note["owner_id"]),
+        )
+        check("私人笔记测试前退课成功", dropped and dropped["status"] == "dropped", str(dropped))
+
+        for label, method, path in (
+            ("下载", "get", f"/materials/{note['id']}/download"),
+            ("编辑", "get", f"/materials/{note['id']}/edit"),
+            ("重建索引", "post", f"/materials/{note['id']}/reindex"),
+            ("删除", "post", f"/materials/{note['id']}/delete"),
+        ):
+            response = getattr(student, method)(
+                f"{BASE_URL}{path}", timeout=10, allow_redirects=False
+            )
+            check(
+                f"退课后直接{label}私人笔记被 403",
+                response.status_code == 403,
+                f"http={response.status_code}",
+            )
+    finally:
+        # 无论断言或请求是否失败，都恢复演示账号的选课状态。
+        student.post(f"{BASE_URL}/courses/{db201}/enroll", timeout=10)
+
+    response = student.get(
+        f"{BASE_URL}/materials/{note['id']}/download", timeout=10, allow_redirects=False
+    )
+    check("重新选课后私人笔记下载恢复", response.status_code == 200, f"http={response.status_code}")
 
     # 14. 删除私人笔记
     response = student.post(f"{BASE_URL}/materials/{note['id']}/delete", timeout=10)
@@ -337,10 +419,11 @@ def main():
     )
     large.unlink(missing_ok=True)
 
-    # 17. 最终一致性：没有遗留 active 测试资料
+    # 17. 最终一致性：没有遗留任何测试资料行
+    cleanup_prefix(conn, teacher, student)
     leftover = one(
         conn,
-        "SELECT COUNT(*) AS n FROM materials WHERE title LIKE %s AND status='active'",
+        "SELECT COUNT(*) AS n FROM materials WHERE title LIKE %s",
         (PREFIX + "%",),
     )["n"]
     check("测试资料已全部清理", leftover == 0, f"leftover={leftover}")

@@ -37,6 +37,7 @@ def visible_material_ids(course_id: int, student_id: int) -> list[int]:
                  AND e.status = 'enrolled'
                 WHERE m.course_id = %s
                   AND m.status = 'active'
+                  AND m.index_status = 'indexed'
                   AND (m.owner_id = %s OR m.visibility = 'public')
                 ORDER BY m.id
                 """,
@@ -64,7 +65,7 @@ def _snippet(text: str, limit: int = 220) -> str:
     return cut + "…"
 
 
-def _hydrate(vector_ids, distances, documents, metadatas, student_id):
+def _hydrate(vector_ids, distances, documents, metadatas, course_id, student_id):
     if not vector_ids:
         return []
 
@@ -84,10 +85,18 @@ def _hydrate(vector_ids, distances, documents, metadatas, student_id):
                 JOIN users u ON u.id = m.owner_id
                 JOIN courses co ON co.id = m.course_id
                 WHERE c.vector_id IN ({placeholders})
+                  AND m.course_id = %s
                   AND m.status = 'active'
+                  AND m.index_status = 'indexed'
                   AND (m.owner_id = %s OR m.visibility = 'public')
+                  AND EXISTS (
+                      SELECT 1 FROM enrollments e
+                      WHERE e.course_id = m.course_id
+                        AND e.student_id = %s
+                        AND e.status = 'enrolled'
+                  )
                 """,
-                tuple(vector_ids) + (student_id,),
+                tuple(vector_ids) + (course_id, student_id, student_id),
             )
             rows = {row["vector_id"]: row for row in cur.fetchall()}
     finally:
@@ -123,19 +132,42 @@ def _hydrate(vector_ids, distances, documents, metadatas, student_id):
     return hits
 
 
+def _select_hits(hits, top_k: int):
+    """过滤低相关片段，并避免单一资料占满整个上下文。"""
+    selected = []
+    per_material = {}
+    max_distance = Config.RAG_MAX_DISTANCE
+    max_per_material = max(1, Config.RAG_MAX_PER_MATERIAL)
+
+    for hit in hits:
+        distance = hit.get("distance")
+        if max_distance >= 0 and (distance is None or distance > max_distance):
+            continue
+        material_id = hit["material_id"]
+        if per_material.get(material_id, 0) >= max_per_material:
+            continue
+        selected.append(hit)
+        per_material[material_id] = per_material.get(material_id, 0) + 1
+        if len(selected) >= top_k:
+            break
+    return selected
+
+
 def retrieve(question: str, course_id: int, student_id: int, top_k: int | None = None):
     """返回 (hits, visible_ids)。可见集合为空时绝不查向量库。"""
-    top_k = top_k or Config.RAG_TOP_K
+    top_k = Config.RAG_TOP_K if top_k is None else top_k
     material_ids = visible_material_ids(course_id, student_id)
     if not material_ids:
         return [], material_ids
 
     query_embedding = embed_query(question)
-    result = get_store().query(query_embedding, top_k, material_ids)
+    # 过召回后再做距离与资料多样性过滤，避免过滤后只剩少量噪声片段。
+    candidate_k = max(top_k * 4, 12)
+    result = get_store().query(query_embedding, candidate_k, material_ids)
 
     vector_ids = result["ids"][0]
     distances = result["distances"][0]
     documents = result["documents"][0] if result.get("documents") else []
     metadatas = result["metadatas"][0] if result.get("metadatas") else []
-    hits = _hydrate(vector_ids, distances, documents, metadatas, student_id)
-    return hits[:top_k], material_ids
+    hits = _hydrate(vector_ids, distances, documents, metadatas, course_id, student_id)
+    return _select_hits(hits, top_k), material_ids

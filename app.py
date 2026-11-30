@@ -16,12 +16,12 @@ from flask import (
     session,
     url_for,
 )
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from auth import is_course_teacher, login_required, role_required
 from config import Config
 from db import close_db, query, query_one, transaction
-from rag.indexer import index_material
+from rag.indexer import index_material, sync_material_metadata
 from rag.qa import answer_question
 from rag.vector_store import get_store
 
@@ -102,23 +102,29 @@ def _get_material(material_id):
 
 
 def _can_view_material(material):
-    if material["owner_id"] == session["user_id"]:
-        return True
-    if material["visibility"] != "public":
-        return False
+    """先校验课程访问权，再校验资料可见性，防止退课后绕过页面直接访问 URL。"""
     if session["role"] == "teacher":
-        return is_course_teacher(material["course_id"], session["user_id"])
-    return _is_enrolled(material["course_id"], session["user_id"])
+        if not is_course_teacher(material["course_id"], session["user_id"]):
+            return False
+    elif not _is_enrolled(material["course_id"], session["user_id"]):
+        return False
+
+    return material["owner_id"] == session["user_id"] or material["visibility"] == "public"
 
 
 def _can_manage_material(material):
+    """管理操作与下载采用相同的课程权限前提。"""
     if material["status"] != "active":
         return False
-    if material["owner_id"] == session["user_id"]:
-        return True
-    if session["role"] == "teacher" and material["visibility"] == "public":
-        return is_course_teacher(material["course_id"], session["user_id"])
-    return False
+    if session["role"] == "teacher":
+        return material["visibility"] == "public" and is_course_teacher(
+            material["course_id"], session["user_id"]
+        )
+    return (
+        material["owner_id"] == session["user_id"]
+        and material["visibility"] == "private"
+        and _is_enrolled(material["course_id"], session["user_id"])
+    )
 
 
 def _validate_filename(filename):
@@ -185,6 +191,88 @@ def logout():
 
 
 # ------------------------------------------------------------------
+# 个人信息维护
+# ------------------------------------------------------------------
+@app.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    user = query_one("SELECT * FROM users WHERE id = %s", (session["user_id"],))
+    if user is None:
+        session.clear()
+        abort(404)
+
+    form = {
+        "display_name": user["display_name"],
+        "current_password": "",
+        "new_password": "",
+        "confirm_password": "",
+    }
+    if request.method == "POST":
+        form.update(
+            {
+                "display_name": request.form.get("display_name", "").strip(),
+                "current_password": request.form.get("current_password", ""),
+                "new_password": request.form.get("new_password", ""),
+                "confirm_password": request.form.get("confirm_password", ""),
+            }
+        )
+        try:
+            if not 2 <= len(form["display_name"]) <= 50:
+                raise BusinessError("显示姓名长度需在 2–50 个字符之间")
+
+            changing_password = any(
+                form[key] for key in ("current_password", "new_password", "confirm_password")
+            )
+            if changing_password:
+                if not all(
+                    form[key] for key in ("current_password", "new_password", "confirm_password")
+                ):
+                    raise BusinessError("修改密码时，当前密码、新密码和确认密码都要填写")
+                if not check_password_hash(user["password_hash"], form["current_password"]):
+                    raise BusinessError("当前密码不正确")
+                if not 8 <= len(form["new_password"]) <= 72:
+                    raise BusinessError("新密码长度需在 8–72 个字符之间")
+                if form["new_password"] != form["confirm_password"]:
+                    raise BusinessError("两次输入的新密码不一致")
+                if form["new_password"] == form["current_password"]:
+                    raise BusinessError("新密码不能与当前密码相同")
+
+            with transaction() as cur:
+                if changing_password:
+                    cur.execute(
+                        """
+                        UPDATE users SET display_name = %s, password_hash = %s WHERE id = %s
+                        """,
+                        (
+                            form["display_name"],
+                            generate_password_hash(form["new_password"]),
+                            session["user_id"],
+                        ),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE users SET display_name = %s WHERE id = %s",
+                        (form["display_name"], session["user_id"]),
+                    )
+
+            session["display_name"] = form["display_name"]
+            flash(
+                "个人信息和登录密码已更新" if changing_password else "个人信息已更新",
+                "success",
+            )
+            return redirect(url_for("profile"))
+        except BusinessError as exc:
+            flash(str(exc), "danger")
+            return render_template("profile.html", user=user, form=form), 400
+        except pymysql.MySQLError:
+            app.logger.exception("个人信息更新失败")
+            flash("保存失败：数据库异常，请稍后重试", "danger")
+            return render_template("profile.html", user=user, form=form), 500
+
+    return render_template("profile.html", user=user, form=form)
+
+
+# ------------------------------------------------------------------
 # 课程列表
 # ------------------------------------------------------------------
 @app.get("/")
@@ -198,6 +286,9 @@ def index():
 @login_required
 def courses():
     keyword = request.args.get("q", "").strip()
+    scope = request.args.get("scope", "all").strip().lower()
+    if scope not in {"all", "enrolled"}:
+        scope = "all"
     uid = session["user_id"]
 
     if session["role"] == "teacher":
@@ -222,10 +313,10 @@ def courses():
             tuple(params),
         )
     else:
-        where = "1 = 1"
+        where = "e.status = 'enrolled'" if scope == "enrolled" else "1 = 1"
         params = [uid]
         if keyword:
-            where = "(c.name LIKE %s OR c.code LIKE %s)"
+            where += " AND (c.name LIKE %s OR c.code LIKE %s)"
             params += [_like(keyword), _like(keyword)]
         rows = query(
             f"""
@@ -245,7 +336,7 @@ def courses():
             tuple(params),
         )
 
-    return render_template("courses.html", courses=rows, keyword=keyword)
+    return render_template("courses.html", courses=rows, keyword=keyword, scope=scope)
 
 
 # ------------------------------------------------------------------
@@ -446,42 +537,39 @@ def edit_material(material_id):
             original_name, ext = _validate_filename(file.filename)
             stored_rel, dest, size = _save_upload(file, material["course_id"], ext)
             try:
-                with transaction() as cur:
-                    cur.execute(
-                        """
-                        UPDATE materials
-                        SET title = %s, original_name = %s, stored_path = %s,
-                            mime_type = %s, size_bytes = %s,
-                            index_status = 'pending', chunk_count = 0,
-                            indexed_at = NULL, index_error = NULL
-                        WHERE id = %s AND status = 'active'
-                        """,
-                        (
-                            title,
-                            original_name,
-                            stored_rel,
-                            (file.mimetype or "")[:100],
-                            size,
-                            material_id,
-                        ),
-                    )
+                replacement = {
+                    "title": title,
+                    "original_name": original_name,
+                    "stored_path": stored_rel,
+                    "mime_type": (file.mimetype or "")[:100],
+                    "size_bytes": size,
+                }
+                ok, message, _ = index_material(material_id, replacement=replacement)
+                if ok:
+                    # 只有数据库与向量映射都切换成功后，才清理旧文件。
+                    try:
+                        old_path.unlink(missing_ok=True)
+                    except OSError:
+                        app.logger.exception("旧文件清理失败，新文件与索引已经生效")
+                    flash(f"资料已更新，{message}。", "success")
+                else:
+                    dest.unlink(missing_ok=True)
+                    flash(f"本次替换未生效，原文件已保留。{message}", "warning")
             except Exception:
                 dest.unlink(missing_ok=True)
                 raise
-            old_path.unlink(missing_ok=True)
-
-            ok, message, _ = index_material(material_id)
-            if ok:
-                flash(f"资料已更新，{message}。", "success")
-            else:
-                flash(f"资料已更新，但重建索引失败：{message}", "warning")
         else:
             with transaction() as cur:
                 cur.execute(
                     "UPDATE materials SET title = %s WHERE id = %s AND status = 'active'",
                     (title, material_id),
                 )
-            flash("资料标题已更新", "success")
+            try:
+                sync_material_metadata(material_id)
+                flash("资料标题已更新，SeekDB 元数据已同步", "success")
+            except Exception:
+                app.logger.exception("SeekDB 标题元数据同步失败")
+                flash("资料标题已更新；向量元数据同步失败，可通过重建索引修复", "warning")
     except BusinessError as exc:
         flash(str(exc), "danger")
     except Exception as exc:
@@ -740,6 +828,100 @@ def create_course():
 
 
 # ------------------------------------------------------------------
+# 教师编辑课程：容量行锁 + 实际人数约束 + 开放状态
+# ------------------------------------------------------------------
+@app.route("/courses/<int:course_id>/edit", methods=["GET", "POST"])
+@role_required("teacher")
+def edit_course(course_id):
+    course = _current_course(course_id)
+    if not is_course_teacher(course_id, session["user_id"]):
+        abort(403)
+
+    form = {
+        "code": course["code"],
+        "name": course["name"],
+        "credit": str(course["credit"]),
+        "capacity": str(course["capacity"]),
+        "description": course["description"] or "",
+        "status": course["status"],
+    }
+    if request.method == "GET":
+        return render_template("course_edit.html", course=course, form=form)
+
+    form.update(
+        {
+            "name": request.form.get("name", "").strip(),
+            "credit": request.form.get("credit", "3.0").strip(),
+            "capacity": request.form.get("capacity", "50").strip(),
+            "description": request.form.get("description", "").strip(),
+            "status": request.form.get("status", "open").strip(),
+        }
+    )
+
+    try:
+        if not 2 <= len(form["name"]) <= 100:
+            raise BusinessError("课程名称长度需在 2–100 个字符之间")
+        if len(form["description"]) > 5000:
+            raise BusinessError("课程简介不能超过 5000 个字符")
+        if form["status"] not in {"open", "closed"}:
+            raise BusinessError("课程状态不合法")
+        try:
+            credit = float(form["credit"])
+            capacity = int(form["capacity"])
+        except ValueError as exc:
+            raise BusinessError("学分或容量不是合法数字") from exc
+        if not 0.5 <= credit <= 10:
+            raise BusinessError("学分需在 0.5–10 之间")
+        if not 1 <= capacity <= 500:
+            raise BusinessError("容量需在 1–500 之间")
+
+        with transaction() as cur:
+            cur.execute(
+                """
+                SELECT c.enrolled_count,
+                       (SELECT COUNT(*) FROM enrollments e
+                        WHERE e.course_id = c.id AND e.status = 'enrolled') AS actual_count
+                FROM courses c WHERE c.id = %s FOR UPDATE
+                """,
+                (course_id,),
+            )
+            locked = cur.fetchone()
+            if locked is None:
+                raise BusinessError("课程不存在")
+            if capacity < locked["actual_count"]:
+                raise BusinessError(
+                    f"容量不能小于当前实际选课人数 {locked['actual_count']} 人"
+                )
+            cur.execute(
+                """
+                UPDATE courses
+                SET name = %s, credit = %s, capacity = %s, description = %s,
+                    status = %s, enrolled_count = %s
+                WHERE id = %s
+                """,
+                (
+                    form["name"],
+                    credit,
+                    capacity,
+                    form["description"],
+                    form["status"],
+                    locked["actual_count"],
+                    course_id,
+                ),
+            )
+
+        flash("课程资料与选课设置已更新", "success")
+        return redirect(url_for("course_detail", course_id=course_id))
+    except BusinessError as exc:
+        flash(str(exc), "danger")
+        return render_template("course_edit.html", course=course, form=form), 400
+    except pymysql.MySQLError:
+        app.logger.exception("编辑课程数据库异常")
+        flash("课程保存失败：数据库异常，请稍后重试", "danger")
+        return render_template("course_edit.html", course=course, form=form), 500
+
+
+# ------------------------------------------------------------------
 # S4：课程 RAG 问答
 # ------------------------------------------------------------------
 def _load_citations(value):
@@ -835,6 +1017,7 @@ def course_qa(course_id):
         history=history,
         has_api_key=bool((Config.DEEPSEEK_API_KEY or "").strip()),
         top_k=Config.RAG_TOP_K,
+        max_distance=Config.RAG_MAX_DISTANCE,
     )
 
 

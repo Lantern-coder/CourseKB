@@ -74,6 +74,9 @@ def check(name, condition, detail=""):
 
 def main():
     conn = db()
+    # 仅清理本脚本固定测试课程，保证上次中断后也能重复运行。
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM courses WHERE code IN ('TST901', 'CONC01')")
     db201 = course_id(conn, "DB201")
     os201 = course_id(conn, "OS201")
     dbf301 = course_id(conn, "DBF301")
@@ -91,6 +94,39 @@ def main():
     check("教师登录成功", code == 200 and "新建课程" in body and "DB201" in body, f"http={code}")
     check("教师只看到自己的课", "OS201" not in body, "教师列表不应出现李明老师的 OS201")
 
+    # 3.1 个人信息维护；测试后恢复显示姓名
+    with conn.cursor() as cur:
+        cur.execute("SELECT display_name FROM users WHERE username='t_wang'")
+        original_display_name = cur.fetchone()["display_name"]
+    try:
+        code, body = request(teacher, "/profile", {"display_name": "王老师验收测试"})
+        with conn.cursor() as cur:
+            cur.execute("SELECT display_name FROM users WHERE username='t_wang'")
+            changed_name = cur.fetchone()["display_name"]
+        check(
+            "个人中心修改显示姓名成功",
+            code == 200 and changed_name == "王老师验收测试" and "个人信息已更新" in body,
+            f"http={code}, name={changed_name}",
+        )
+    finally:
+        request(teacher, "/profile", {"display_name": original_display_name})
+
+    code, body = request(
+        teacher,
+        "/profile",
+        {
+            "display_name": original_display_name,
+            "current_password": "wrong-password",
+            "new_password": "NewPass123!",
+            "confirm_password": "NewPass123!",
+        },
+    )
+    check("修改密码校验当前密码", code == 400 and "当前密码不正确" in body, f"http={code}")
+
+    # 3.2 个人中心页面可访问
+    code, body = request(teacher, "/profile")
+    check("个人中心页面可访问", code == 200 and "资料与密码" in body, f"http={code}")
+
     # 4. 搜索
     code, body = request(teacher, "/courses?q=DB201")
     check("按课程号搜索", code == 200 and "DB201" in body and "DBF301" not in body, f"http={code}")
@@ -98,6 +134,12 @@ def main():
     # 5. 学生登录与已选状态
     student, code, body = login("s_zhang")
     check("学生登录成功", code == 200 and "已选" in body, f"http={code}")
+    code, body = request(student, "/courses?scope=enrolled")
+    check(
+        "我的已选筛选只显示在选课程",
+        code == 200 and "DB201" in body and "OS201" not in body and "DBF301" not in body,
+        f"http={code}",
+    )
 
     # 6. 重复选课
     code, body = request(student, f"/courses/{db201}/enroll", {})
@@ -144,6 +186,55 @@ def main():
         {"code": "TST901", "name": "重复课程号", "credit": "2", "capacity": "10", "description": ""},
     )
     check("课程号唯一性拦截", code == 400 and "已存在" in body, f"http={code}")
+
+    # 13.1 课程编辑、容量下限、关闭选课与授课教师权限
+    tst_id = course_id(conn, "TST901")
+    request(student, f"/courses/{tst_id}/enroll", {})
+    liu_for_edit, _, _ = login("s_liu")
+    request(liu_for_edit, f"/courses/{tst_id}/enroll", {})
+
+    other_teacher, _, _ = login("t_li")
+    code, body = request(other_teacher, f"/courses/{tst_id}/edit")
+    check("非授课教师不能编辑课程", code == 403, f"http={code}")
+
+    code, body = request(
+        teacher,
+        f"/courses/{tst_id}/edit",
+        {
+            "name": "冒烟测试课程",
+            "credit": "2",
+            "capacity": "1",
+            "status": "open",
+            "description": "自动化测试",
+        },
+    )
+    check("课程容量不能低于实际选课人数", code == 400 and "实际选课人数 2" in body, f"http={code}")
+
+    code, body = request(
+        teacher,
+        f"/courses/{tst_id}/edit",
+        {
+            "name": "冒烟测试课程-已编辑",
+            "credit": "2.5",
+            "capacity": "3",
+            "status": "closed",
+            "description": "课程编辑与关闭状态测试",
+        },
+    )
+    with conn.cursor() as cur:
+        cur.execute("SELECT * FROM courses WHERE id=%s", (tst_id,))
+        edited_course = cur.fetchone()
+    check(
+        "教师编辑课程并关闭选课成功",
+        code == 200
+        and edited_course["name"] == "冒烟测试课程-已编辑"
+        and edited_course["status"] == "closed"
+        and edited_course["capacity"] == 3
+        and edited_course["enrolled_count"] == 2,
+        str(edited_course),
+    )
+    code, body = request(student, f"/courses/{tst_id}/enroll", {})
+    check("关闭课程后不能再选课", "课程未开放选课" in body, f"http={code}")
 
     # 14. 并发抢最后一个名额
     request(

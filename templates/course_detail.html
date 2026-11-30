@@ -62,7 +62,12 @@
             </form>
           {% endif %}
         {% elif manages %}
-          <span class="teacher-flag"><i class="bi bi-shield-check"></i>你是授课教师</span>
+          <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+            <span class="teacher-flag"><i class="bi bi-shield-check"></i>你是授课教师</span>
+            <a class="btn btn-outline-primary" href="{{ url_for('edit_course', course_id=course.id) }}">
+              <i class="bi bi-pencil-square me-1"></i>编辑课程
+            </a>
+          </div>
         {% else %}
           <span class="teacher-flag muted"><i class="bi bi-eye"></i>仅可查看公开信息</span>
         {% endif %}
@@ -253,6 +258,9 @@
                         <span class="badge bg-success-subtle text-success" title="已写入 SeekDB">
                           <i class="bi bi-check2 me-1"></i>{{ m.chunk_count }} 块
                         </span>
+                        {% if m.index_error %}
+                          <div class="small text-warning mt-1" title="{{ m.index_error }}">旧索引可用，上次重建失败</div>
+                        {% endif %}
                       {% elif m.index_status == 'indexing' %}
                         <span class="badge bg-info-subtle text-info"><i class="bi bi-arrow-repeat me-1"></i>索引中</span>
                       {% elif m.index_status == 'failed' %}

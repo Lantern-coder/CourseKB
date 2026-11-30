@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}编辑课程 · {{ course.code }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="back-link" href="{{ url_for('course_detail', course_id=course.id) }}">
+    <i class="bi bi-arrow-left"></i> 返回 {{ course.name }}
+  </a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card form-card">
+      <div class="card-body p-4 p-lg-5">
+        <span class="eyebrow">COURSE SETTINGS</span>
+        <h1 class="h3 mb-2">编辑课程</h1>
+        <p class="text-muted mb-4">课程号保持不变；容量不能小于当前实际选课人数。</p>
+
+        <form method="post" novalidate data-disable-submit>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">课程号</label>
+              <input class="form-control" value="{{ course.code }}" disabled>
+              <div class="form-text">唯一课程标识，不在此处修改</div>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label">课程名称 <span class="text-danger">*</span></label>
+              <input class="form-control" name="name" value="{{ form.get('name', '') }}"
+                     maxlength="100" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">学分</label>
+              <input class="form-control" name="credit" type="number" step="0.5" min="0.5" max="10"
+                     value="{{ form.get('credit', '3.0') }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">容量 <span class="text-danger">*</span></label>
+              <input class="form-control" name="capacity" type="number" min="1" max="500"
+                     value="{{ form.get('capacity', '50') }}" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">选课状态</label>
+              <select class="form-select" name="status">
+                <option value="open" {% if form.get('status') == 'open' %}selected{% endif %}>开放选课</option>
+                <option value="closed" {% if form.get('status') == 'closed' %}selected{% endif %}>关闭选课</option>
+              </select>
+              <div class="form-text">关闭不影响已选学生访问资料和问答</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label">课程简介</label>
+              <textarea class="form-control" name="description" rows="5" maxlength="5000">{{ form.get('description', '') }}</textarea>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-4">
+            <button class="btn btn-primary px-4" data-submit-button data-loading-text="正在保存">
+              <i class="bi bi-check2 me-1"></i>保存修改
+            </button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('course_detail', course_id=course.id) }}">取消</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -50,6 +50,17 @@ class VectorStore:
                 )
             self.collection.refresh_index()
 
+    def update_metadatas(self, ids, metadatas, batch_size: int = 100):
+        if not ids:
+            return
+        with self.lock:
+            for start in range(0, len(ids), batch_size):
+                end = min(start + batch_size, len(ids))
+                self.collection.update(
+                    ids=ids[start:end],
+                    metadatas=metadatas[start:end],
+                )
+
     def delete_ids(self, ids):
         if not ids:
             return

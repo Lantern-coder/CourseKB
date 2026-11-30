@@ -10,11 +10,11 @@ OUT.mkdir(exist_ok=True)
 
 
 def login(page, username, password="123456"):
-    page.goto(f"{BASE_URL}/login", wait_until="networkidle")
+    page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
     page.fill('input[name="username"]', username)
     page.fill('input[name="password"]', password)
     page.click('button:has-text("进入系统")')
-    page.wait_for_load_state("networkidle")
+    page.wait_for_load_state("domcontentloaded")
 
 
 def main():
@@ -26,16 +26,16 @@ def main():
             locale="zh-CN",
         )
         login(page, "s_zhang")
-        page.goto(f"{BASE_URL}/courses/1/qa", wait_until="networkidle")
+        page.goto(f"{BASE_URL}/courses/1/qa", wait_until="domcontentloaded")
         page.screenshot(path=str(OUT / "14-qa-empty.png"), full_page=True)
         print("saved 14-qa-empty.png")
 
-        page.goto(f"{BASE_URL}/courses/1/qa?qid=1", wait_until="networkidle")
-        page.wait_for_timeout(400)
+        page.goto(f"{BASE_URL}/courses/1/qa?qid=1", wait_until="domcontentloaded")
+        page.wait_for_timeout(1200)
         page.screenshot(path=str(OUT / "15-qa-answer.png"), full_page=True)
         print("saved 15-qa-answer.png")
 
-        page.goto(f"{BASE_URL}/courses/1", wait_until="networkidle")
+        page.goto(f"{BASE_URL}/courses/1", wait_until="domcontentloaded")
         page.screenshot(path=str(OUT / "16-student-qa-entry.png"), full_page=True)
         print("saved 16-student-qa-entry.png")
 
@@ -45,7 +45,7 @@ def main():
             locale="zh-CN",
         )
         login(teacher, "t_wang")
-        teacher.goto(f"{BASE_URL}/stats", wait_until="networkidle")
+        teacher.goto(f"{BASE_URL}/stats", wait_until="domcontentloaded")
         teacher.screenshot(path=str(OUT / "17-stats-with-qa.png"), full_page=True)
         print("saved 17-stats-with-qa.png")
         browser.close()

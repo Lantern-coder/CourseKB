@@ -36,6 +36,7 @@ course-kb/
 │   └── qa.py               # S4 问答编排与结构化引用
 ├── sql/schema.sql          # 7 张业务表
 ├── scripts/
+│   ├── bootstrap.sh        # 全新机器一键准备环境（装依赖、下模型、建库、初始化）
 │   ├── init_db.py          # 建表 + 种子数据（支持 --reset）
 │   ├── setup_mysql.sql     # 建库、建应用账号
 │   ├── index_materials.py  # 批量建立/重建索引
@@ -52,12 +53,22 @@ course-kb/
 ├── samples/                # 演示用 Markdown/DOCX/PPTX 资料
 ├── uploads/                # 资料原文（按课程 ID 分目录）
 ├── data/course_kb.db/      # pyseekdb 嵌入式数据目录
-├── docs/                   # S3/S4 阶段说明
+├── docs/                   # S3/S4 阶段说明、分发与运行指南
 ├── requirements.txt
 └── README.md
 ```
 
 ## 快速启动
+
+**在全新的机器上，直接跑一键脚本**（Windows 需先装 WSL2 + Ubuntu 24.04）：
+
+```bash
+bash scripts/bootstrap.sh
+```
+
+脚本会自动建 `.venv`、装 CPU 版 torch 与依赖、下载 BGE 模型、生成 `.env`、建库并初始化数据（MySQL 需先按指南装好，脚本体检时会提示）。首次运行会提醒你改数据库密码，改完再跑一次即可。手动步骤与排错见 **[docs/分发与运行指南.md](docs/分发与运行指南.md)**。
+
+手动方式：
 
 ```bash
 cd ~/seekdb-labs/course-kb
@@ -68,16 +79,21 @@ sudo mysql < scripts/setup_mysql.sql
 
 # 2. 安装依赖（已创建 .venv 的话可跳过）
 python3 -m venv .venv
+.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/pip install -r requirements.txt
 
-# 3. 建表 + 写入演示数据
+# 3. 下载词向量模型（首次必须，约 184MB）
+mkdir -p ~/seekdb-labs/models/bge-small-zh-v1.5
+HF_ENDPOINT=https://hf-mirror.com .venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-small-zh-v1.5', local_dir='$HOME/seekdb-labs/models/bge-small-zh-v1.5')"
+
+# 4. 建表 + 写入演示数据
 .venv/bin/python scripts/init_db.py
 
-# 4. 配置环境变量（数据库密码、可选的 DeepSeek Key）
+# 5. 配置环境变量（数据库密码、可选的 DeepSeek Key）
 cp .env.example .env
 # 编辑 .env：至少确认 DB_* 与 setup_mysql.sql 一致；DEEPSEEK_API_KEY 可留空（留空走摘录式降级）
 
-# 5. 启动
+# 6. 启动
 .venv/bin/python app.py
 ```
 

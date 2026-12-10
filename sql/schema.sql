@@ -121,3 +121,6 @@ CREATE TABLE IF NOT EXISTS qa_records (
     CONSTRAINT fk_qa_course  FOREIGN KEY (course_id)  REFERENCES courses(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='RAG 问答记录';
+
+-- 视图 v_course_overview（课程容量 / 教师数 / 资料数汇总）见 sql/views.sql
+-- 初始化测试数据见 sql/seed.sql，关键业务查询见 sql/queries.sql

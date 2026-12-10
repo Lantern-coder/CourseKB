@@ -1,0 +1,3 @@
+smoke_test.py rc=0
+smoke_test_s3.py rc=0
+smoke_test_s4.py rc=0

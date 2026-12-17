@@ -1,31 +1,31 @@
-// CourseKB 数据库 ER 图（Graphviz）
-// 渲染：dot -Tpng -Gdpi=150 docs/er-diagram.dot -o docs/er-diagram.png
+// CourseKB 数据库表关系图（Crow's Foot 物理模型，仅列业务关键字段）
+// 渲染：dot -Tpng -Gdpi=150 docs/er-diagram.dot -o docs/表关系图.png
 // 仅列业务关键字段，完整字段/类型/约束见 docs/数据库设计文档.md 的数据字典。
 digraph CourseKB {
     graph [rankdir=TB, nodesep=0.55, ranksep=0.55,
            fontname="Noto Sans CJK SC", fontsize=18,
-           label="CourseKB 数据库 ER 图（MySQL 8.0 / InnoDB / utf8mb4）",
+           label="CourseKB 数据库表关系图（Crow's Foot 物理模型，仅列关键字段）",
            labelloc=t, bgcolor=white, pad=0.4];
     node  [shape=record, fontname="Noto Sans CJK SC", fontsize=11, style="rounded,filled",
            fillcolor="#F7FAFF", color="#3F6BA8", penwidth=1.3];
     edge  [fontname="Noto Sans CJK SC", fontsize=10, color="#55606E", penwidth=1.0,
            arrowhead=crow, arrowtail=none, dir=forward];
 
-    users        [label="{users｜用户|id (PK)|username (UK)|display_name|role teacher/student|password_hash|created_at}"];
-    courses      [label="{courses｜课程|id (PK)|code (UK)|name｜credit|capacity|enrolled_count|status open/closed|description}"];
-    course_teachers [label="{course_teachers｜授课关系|course_id (PK,FK)|teacher_id (PK,FK)|is_owner}"];
-    enrollments  [label="{enrollments｜选课记录|id (PK)|course_id (FK)|student_id (FK)|status enrolled/dropped|enrolled_at｜dropped_at}"];
-    materials    [label="{materials｜课程资料|id (PK)|course_id (FK)|owner_id (FK)|title|visibility public/private|status active/deleted|index_status｜chunk_count|stored_path｜size_bytes}"];
-    doc_chunks   [label="{doc_chunks｜文档分块|id (PK)|material_id (FK)|chunk_no|vector_id (UK)|content}"];
-    qa_records   [label="{qa_records｜问答记录|id (PK)|student_id (FK)|course_id (FK)|question｜answer|answer_mode｜model_name|citations (JSON)|latency_ms}"];
+    users           [label="{users｜用户|PK id BIGINT|UK username VARCHAR(50)|password_hash VARCHAR(255)|display_name VARCHAR(50)|role ENUM(teacher,student)}"];
+    courses         [label="{courses｜课程|PK id BIGINT|UK code VARCHAR(30)|name/credit VARCHAR(100)/DECIMAL(3,1)|capacity INT UNSIGNED|enrolled_count INT UNSIGNED|status ENUM(open,closed)}"];
+    course_teachers [label="{course_teachers｜授课关系|PK FK course_id BIGINT|PK FK teacher_id BIGINT|is_owner TINYINT(1)}"];
+    enrollments     [label="{enrollments｜选课记录|PK id BIGINT|UK course_id+student_id 联合唯一|status ENUM(enrolled,dropped)|enrolled_at/dropped_at DATETIME}"];
+    materials       [label="{materials｜课程资料|PK id BIGINT|FK course_id/owner_id BIGINT|title/original_name VARCHAR|stored_path/size_bytes VARCHAR(500)/BIGINT|visibility ENUM(public,private)|status/index_status ENUM(active,deleted)/ENUM(pending...failed)|chunk_count/indexed_at INT/DATETIME}"];
+    doc_chunks      [label="{doc_chunks｜文档分块|PK id BIGINT|FK material_id BIGINT|UK material_id+chunk_no 联合唯一|content MEDIUMTEXT|UK vector_id VARCHAR(80)}"];
+    qa_records      [label="{qa_records｜问答记录|PK id BIGINT|FK student_id/course_id BIGINT|question/answer TEXT/MEDIUMTEXT|answer_mode ENUM(llm,extractive)|citations JSON|latency_ms/created_at INT/DATETIME}"];
 
-    users        -> course_teachers [label="1:N 开设"];
-    courses      -> course_teachers [label="1:N 归属"];
-    users        -> enrollments     [label="1:N 选课"];
-    courses      -> enrollments     [label="1:N 被选"];
-    users        -> materials       [label="1:N 上传"];
-    courses      -> materials       [label="1:N 包含"];
-    materials    -> doc_chunks      [label="1:N 切块"];
-    users        -> qa_records      [label="1:N 提问"];
-    courses      -> qa_records      [label="1:N 上下文"];
+    users           -> course_teachers [label="1:N"];
+    courses         -> course_teachers [label="1:N"];
+    users           -> enrollments     [label="1:N"];
+    courses         -> enrollments     [label="1:N"];
+    courses         -> materials       [label="1:N"];
+    users           -> materials       [label="1:N"];
+    materials       -> doc_chunks      [label="1:N"];
+    users           -> qa_records      [label="1:N"];
+    courses         -> qa_records      [label="1:N"];
 }

@@ -7,4 +7,5 @@ uploads/*
 data/
 *.db
 *.log
+!docs/测试日志/smoke_test*.log
 .DS_Store
